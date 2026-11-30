@@ -130,13 +130,14 @@ let REC=new Set(),mr=null,recW=null;
 let dodaj=false,novAv="🐰";const AV=["🦊","🐻","🐼","🐰","🐸","🐯","🦁","🐨","🐵","🦄"];
 const leta=n=>n==1?"leto":n==2?"leti":n<5?"leta":"let";
 function dodajForm(){if(!dodaj)return `<button class="btn sec" style="width:100%;margin-top:8px" onclick="dodaj=true;render();setTimeout(()=>{const i=$('#nIme');if(i)i.focus()})">➕ Dodaj otroka</button>`;
-return `<form onsubmit="return dodajOtroka(event)" style="margin-top:10px;border-top:1px solid #f1ebe4;padding-top:6px"><label for="nIme">Ime</label><input id="nIme" name="ime" required maxlength="30" autocomplete="off"><label for="nSt">Starost (let)</label><input id="nSt" name="st" type="number" min="1" max="18" value="5"><label>Ikona</label><div class="chips">${AV.map(a=>`<button type="button" class="chip" aria-pressed="${novAv==a}" aria-label="Ikona ${a}" onclick="novAv='${a}';this.parentNode.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===this))">${a}</button>`).join("")}</div><div class="row" style="margin-top:12px"><button class="btn" type="submit">Shrani</button><button class="btn sec" type="button" onclick="dodaj=false;cisti=true;render()">Prekliči</button></div></form>`}
+return `<form onsubmit="return dodajOtroka(event)" style="margin-top:10px;border-top:1px solid #f1ebe4;padding-top:6px"><label for="nIme">Vzdevek ali začetnica</label><small class="mut">Polnega imena ne potrebujete.</small><input id="nIme" name="ime" required maxlength="30" autocomplete="off"><label for="nSt">Starost (let)</label><input id="nSt" name="st" type="number" min="1" max="18" value="5"><label>Ikona</label><div class="chips">${AV.map(a=>`<button type="button" class="chip" aria-pressed="${novAv==a}" aria-label="Ikona ${a}" onclick="novAv='${a}';this.parentNode.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===this))">${a}</button>`).join("")}</div><div class="row" style="margin-top:12px"><button class="btn" type="submit">Shrani</button><button class="btn sec" type="button" onclick="dodaj=false;cisti=true;render()">Prekliči</button></div></form>`}
 function dodajOtroka(e){e.preventDefault();const f=e.target,ime=f.ime.value.trim(),st=Math.min(18,Math.max(1,Math.round(+f.st.value)||5));if(!ime){f.ime.focus();return false}
 const id=Math.max(0,...S.kids.map(k=>k.id))+1;S.kids.push({id,ime,starost:st,av:novAv,sklop:{sklopi:[{glas:"S",poz:"z"}],pon:2,opomba:""},dnevi:[],stat:{},kom:[],zvezde:0,nalepke:0,nagradaDan:null,vaja:null,urnik:{dni:[1,1,1,1,1,0,0],ura:"17:00"}});
 fixKid(S.kids.at(-1));S.aktiven=id;dodaj=false;save();cisti=true;render();toast2(ime+" je dodan/-a. Zdaj mu/ji dodelite vaje.");return false}
 const jeDemo=k=>String(k.uid||"").startsWith("demo-");
 function odstraniDemo(){const r=S.kids.filter(k=>!jeDemo(k));if(!r.length){toast2("Najprej dodajte svojega otroka, potem lahko primere odstranite.");return}if(!confirm("Odstranim izmišljene primere (Lana, Jakob, Ema)?"))return;S.kids.filter(jeDemo).forEach(k=>{if(k.koda)oblakOdjavi(k.koda)});S.kids=r;if(!S.kids.some(x=>x.id==S.aktiven))S.aktiven=S.kids[0].id;save();render();toast2("Primeri so odstranjeni.")}
-function odstrani(id){if(S.kids.length<2){toast2("Ostati mora vsaj en otrok.");return}const k=S.kids.find(x=>x.id==id)||kid();if(!confirm("Odstranim otroka "+k.ime+" in vse njegove podatke?"))return;if(k.koda)oblakOdjavi(k.koda);S.kids=S.kids.filter(x=>x.id!==k.id);if(!S.kids.some(x=>x.id==S.aktiven))S.aktiven=S.kids[0].id;save();render();toast2(k.ime+" je odstranjen/-a.")}
+async function odstrani(id){if(S.kids.length<2){toast2("Ostati mora vsaj en otrok.");return}const k=S.kids.find(x=>x.id==id)||kid();const vOblak=S.vloga=="logoped"&&k.koda;if(!confirm("Odstranim otroka "+k.ime+" in vse njegove podatke?"+(vOblak?"\n\nIzbrisala se bo tudi kopija v oblaku, starši vaj ne bodo več videli. Vaši posnetki besed ostanejo.":"")))return;
+  if(vOblak){toast2("Brišem podatke v oblaku …");try{await oblakIzbrisi(k.koda)}catch(e){toast2("Podatkov v oblaku ni bilo mogoče izbrisati. Preverite internet in poskusite znova.");return}}if(k.koda)oblakOdjavi(k.koda);S.kids=S.kids.filter(x=>x.id!==k.id);if(!S.kids.some(x=>x.id==S.aktiven))S.aktiven=S.kids[0].id;save();render();toast2(k.ime+" je odstranjen/-a.")}
 
 /* ---------- Pomožne ---------- */
 const $=s=>document.querySelector(s),kid=()=>S.kids.find(k=>k.id==S.aktiven)||S.kids[0],esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -267,7 +268,7 @@ function fb(){if(OB.api)return Promise.resolve(OB.api);if(window.__oblakMock){OB
     const db=f.getFirestore(app),D=k=>f.doc(db,"otroci",k),R=(k,id)=>f.doc(db,"otroci",k,"posnetki",id);
     OB.api={get:async k=>{const s=await f.getDoc(D(k));return s.exists()?s.data():null},set:(k,d)=>f.setDoc(D(k),d),
       listen:(k,cb)=>f.onSnapshot(D(k),s=>{if(s.exists()&&!s.metadata.hasPendingWrites)cb(s.data())},e=>cb(null,e)),
-      putRec:(k,id,d)=>f.setDoc(R(k,id),d),getRec:async(k,id)=>{const s=await f.getDoc(R(k,id));return s.exists()?s.data():null}};
+      putRec:(k,id,d)=>f.setDoc(R(k,id),d),delRec:(k,id)=>f.deleteDoc(R(k,id)),getRec:async(k,id)=>{const s=await f.getDoc(R(k,id));return s.exists()?s.data():null}};
     return OB.api})().catch(e=>{OB.nalaga=null;throw e});
   return OB.nalaga}
 /* Združevanje dveh kopij istega otroka; na obeh napravah da enak rezultat. */
@@ -286,7 +287,7 @@ function oblakPaket(k,idx){const{vaja,id,...o}=k,c=JSON.parse(JSON.stringify(o))
   return kanon({otrok:c,lastne:sortL(S.lastne),lastneT:S.lastneT,lastneP:sortP(S.lastneP),lastnePT:S.lastnePT,rec:idx})}
 function oblakPrejmi(koda,data,izPoslusalca){const k=S.kids.find(x=>x.koda===koda);if(!k||!data||typeof data.json!="string")return;
   OB.stanje[koda]="ok";OB.cas[koda]=Date.now();if(data.json===OB.zadnji[koda]){if(izPoslusalca)render();return}
-  let d;try{d=JSON.parse(data.json)}catch(e){return}if(!d||!d.otrok||typeof d.otrok!="object")return;
+  let d;try{d=JSON.parse(data.json)}catch(e){return}if(d&&d.izbrisan){oblakOdjavi(koda);delete k.koda;shrani();render();toast2("Logoped je izbrisal podatke za otroka "+k.ime+" v oblaku. Usklajevanje je prekinjeno.");return}if(!d||!d.otrok||typeof d.otrok!="object")return;
   oblakKnjiznica(d);const o=JSON.parse(JSON.stringify(d.otrok));delete o.vaja;fixKid(o);zdruziOtroka(k,o);fixKid(k);k.koda=koda;
   const idx=OB.idx[koda]||(OB.idx[koda]={});for(const[id,x]of Object.entries(d.rec&&typeof d.rec=="object"?d.rec:{})){if(x&&typeof x.w=="string"&&x.w.length<=600&&+x.t>0&&(!idx[id]||idx[id].t<+x.t))idx[id]={w:x.w,t:+x.t}}
   OB.zadnji[koda]=data.json;shrani();render();oblakPosnetki(koda);
@@ -306,6 +307,9 @@ async function oblakPotisni(k){const koda=k.koda;if(!okKoda(koda))return;const a
   if(json!==OB.zadnji[koda]){await cakaj(api.set(koda,{json,v:1,t:Date.now()}),20000);OB.zadnji[koda]=json}
   OB.stanje[koda]="ok";OB.cas[koda]=Date.now()}
 function oblakNaroci(koda){if(OB.sub[koda]||!OB.api)return;OB.sub[koda]=OB.api.listen(koda,(d,e)=>{if(e){OB.stanje[koda]="brez";render();return}oblakPrejmi(koda,d,true)})}
+async function oblakIzbrisi(koda){const api=await fb(),r=await cakaj(api.get(koda),20000);let ids=[];try{const d=JSON.parse(r&&r.json||"{}");ids=Object.keys(d.rec||{})}catch(e){}
+  for(const id of ids)await cakaj(api.delRec(koda,id),20000);
+  await cakaj(api.set(koda,{json:'{"izbrisan":true}',v:1,t:Date.now()}),20000)}
 function oblakOdjavi(koda){if(OB.sub[koda]){try{OB.sub[koda]()}catch(e){}delete OB.sub[koda]}delete OB.stanje[koda];delete OB.zadnji[koda];delete OB.idx[koda]}
 function oblakPlan(ms){if(!S.kids.some(k=>okKoda(k.koda)))return;clearTimeout(OB.t);OB.t=setTimeout(oblakVse,ms||1200)}
 async function oblakVse(){if(OB.dela){OB.se=true;return}OB.dela=true;let sp=false;
@@ -330,6 +334,7 @@ async function kopirajPovezavo(){const k=kid();if(!k.koda)return;const url=naslo
 function prekiniPovezavo(){const k=kid();if(!k.koda||!confirm("Prekinem samodejno usklajevanje za otroka "+k.ime+"? Podatki v tej napravi ostanejo."))return;oblakOdjavi(k.koda);delete k.koda;shrani();render();toast2("Povezava je prekinjena.")}
 async function povezi(v){const koda=String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(!okKoda(koda)){toast2("Koda ni pravilna. Ima 12 znakov, npr. ABCD-EFGH-JKLM.");return false}
   let k=S.kids.find(x=>x.koda===koda);if(k){S.aktiven=k.id;shrani();render();toast2(k.ime+" je že povezan/-a.");return false}
+  if(!S.zasebnostOK){if(!confirm("Zasebnost v Papigi\n\nZa usklajevanje s telefonom logopeda se v oblaku (strežniki v EU) shranijo: vzdevek in starost otroka, dodeljene vaje, napredek, sporočila in logopedovi posnetki besed.\n\nDo podatkov pride samo, kdor ima to povezavo, zato je ne pošiljajte naprej. Logoped lahko podatke kadarkoli izbriše.\n\nSe strinjate?"))return false;S.zasebnostOK=true;shrani()}
   toast2("Povezujem …");let r;try{const api=await fb();r=await cakaj(api.get(koda),20000)}catch(e){toast2("Povezava ni uspela. Preverite internet in poskusite znova.");return false}
   let d;try{d=JSON.parse(r.json)}catch(e){}if(!d||!d.otrok||typeof d.otrok!="object"){toast2("Te kode ni. Preverite jo pri logopedu.");return false}
   const samoDemo=S.kids.every(jeDemo),o=JSON.parse(JSON.stringify(d.otrok));delete o.vaja;oblakKnjiznica(d);fixKid(o);
@@ -479,7 +484,7 @@ function logoped(){const k=kid(),s=k.sklop,ws=kartice(k).map(x=>[x.w]);return `<
 <label for="stop">Stopnja vaj</label><select id="stop" onchange="setStopnja(this.value)">${Object.entries(STOP_OPIS).map(([v,t])=>`<option value="${v}" ${s.stopnja==v?"selected":""}>${t}</option>`).join("")}</select>
 <label for="pon">Ponovitve na dan (1–5)</label><input id="pon" type="number" min="1" max="5" step="1" value="${s.pon}" onchange="setPon(this.value)">
 <label>Urnik vaj (starš ga lahko prilagodi)</label>${urnikHTML(k,"l")}
-<label for="op">Opomba za starše</label><textarea id="op" rows="3" onchange="kid().sklop.opomba=this.value;zig(kid());save()">${esc(s.opomba)}</textarea>
+<label for="op">Opomba za starše</label><small class="mut">Brez diagnoz in polnih imen.</small><textarea id="op" rows="3" onchange="kid().sklop.opomba=this.value;zig(kid());save()">${esc(s.opomba)}</textarea>
 <p class="mut" style="font-size:14px">Besede: ${s.sklopi.map(x=>`<b>${x.glas}</b>: ${W[x.glas][x.poz].map(w=>mark(w[0],x.glas,x.poz)).join(", ")}`).join(" · ")}<br>Stopnja: ${STOP_OPIS[s.stopnja]} · ${ws.length*s.pon} kartic na dan</p>
 <div class="row" style="gap:8px"><button class="btn" onclick="dodeli()">Dodeli vaje</button>${k.koda?"":`<button class="btn sec" onclick="ustvariPovezavo()">🔗 Poveži s starši</button>`}</div><p id="toast" class="mut" role="status" style="font-size:14px;margin:8px 0 0"></p></div>
 <div class="card"><h3 style="margin-top:0">🎙️ Posnetki besed</h3><p class="mut" style="font-size:14px;margin-top:0">Posnemite pravilno izgovorjavo. Otrok bo slišal vaš glas. Seznam velja za izbrano stopnjo. Snemanje se ustavi samo (besede po 4 s, povedi po 9 s, zgodbe po 30 s). Če mikrofon ni dovoljen (npr. na telefonu), tapnite 📁 in posnemite z aplikacijo telefona.</p>

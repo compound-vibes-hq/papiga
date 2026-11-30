@@ -2,23 +2,30 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // Podatki enega otroka. Ime dokumenta je skrivna koda (12 znakov); seznama kod ni mogoče prebrati.
+    // Ko logoped otroka izbriše, se podatki zamenjajo z oznako {"izbrisan":true}; take oznake ni mogoče več prepisati.
     match /otroci/{koda} {
+      function okKoda() { return koda.matches('^[A-HJ-NP-Z2-9]{12}$'); }
+      function veljaven() {
+        return request.resource.data.keys().hasOnly(['json', 'v', 't'])
+          && request.resource.data.json is string
+          && request.resource.data.json.size() < 800000;
+      }
       allow get: if request.auth != null;
       allow list, delete: if false;
-      allow create, update: if request.auth != null
-        && koda.matches('^[A-HJ-NP-Z2-9]{12}$')
-        && request.resource.data.keys().hasOnly(['json', 'v', 't'])
-        && request.resource.data.json is string
-        && request.resource.data.json.size() < 800000;
-      // Glasovni posnetki besed.
+      allow create: if request.auth != null && okKoda() && veljaven();
+      allow update: if request.auth != null && okKoda() && veljaven()
+        && resource.data.json != '{"izbrisan":true}';
+      // Logopedovi posnetki besed (kopija za starše).
       match /posnetki/{id} {
         allow get: if request.auth != null;
-        allow list, delete: if false;
-        allow create, update: if request.auth != null
-          && koda.matches('^[A-HJ-NP-Z2-9]{12}$')
+        allow list: if false;
+        allow delete: if request.auth != null && okKoda();
+        allow create, update: if request.auth != null && okKoda()
           && request.resource.data.keys().hasOnly(['w', 'data', 't'])
           && request.resource.data.w is string && request.resource.data.w.size() <= 600
-          && request.resource.data.data is string && request.resource.data.data.size() < 950000;
+          && request.resource.data.data is string && request.resource.data.data.size() < 950000
+          && (!exists(/databases/$(database)/documents/otroci/$(koda))
+              || get(/databases/$(database)/documents/otroci/$(koda)).data.json != '{"izbrisan":true}');
       }
     }
   }
