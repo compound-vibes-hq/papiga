@@ -149,7 +149,7 @@ function words(){return kartice(kid())}
 function vaja(k){if(!k.vaja||k.vaja.datum!==danes())k.vaja={datum:danes(),i:0,rep:0,ok:0};return k.vaja}
 function fixSklop(k){const s=k.sklop;if(!Array.isArray(s.sklopi))s.sklopi=[{glas:s.glas||"S",poz:s.poz||"z"}];delete s.glas;delete s.poz;
   s.sklopi=s.sklopi.filter((x,i,a)=>W[x.glas]&&a.findIndex(y=>y.glas==x.glas)==i);s.sklopi.forEach(x=>{if(!W[x.glas][x.poz])x.poz=Object.keys(W[x.glas])[0]});
-  if(!s.sklopi.length)s.sklopi=[{glas:"S",poz:"z"}];s.pon=Math.min(5,Math.max(1,Math.round(+s.pon)||1))}
+  if(!s.sklopi.length)s.sklopi=[{glas:"S",poz:"z"}];s.pon=Math.min(5,Math.max(1,Math.round(+s.pon)||1));s.cas=Math.min(30,Math.max(3,Math.round(+s.cas)||10));s.igre=s.igre===true}
 /* ---------- Lastne besede logopeda (na voljo vsem otrokom) ---------- */
 const W0=JSON.parse(JSON.stringify(W));
 if(!Array.isArray(S.lastne))S.lastne=[];
@@ -206,6 +206,8 @@ function zig(k){k.sklopT=Date.now()}
 {const o={setGlas,setPoz,setPon,dodeli,setDan,setUra};
  setGlas=function(g){zig(kid());return o.setGlas(g)};setPoz=function(g,p){zig(kid());return o.setPoz(g,p)};setPon=function(v){zig(kid());return o.setPon(v)};dodeli=function(){zig(kid());return o.dodeli()};
  setDan=function(i){kid().urnikT=Date.now();return o.setDan(i)};setUra=function(v){kid().urnikT=Date.now();return o.setUra(v)}}
+function setCas(v){const k=kid();k.sklop.cas=v;fixSklop(k);zig(k);save();render()}
+function setIgre(v){const k=kid();k.sklop.igre=!!v;zig(k);save();render()}
 function setStopnja(v){if(!STOP_OPIS[v])return;const k=kid();k.sklop.stopnja=v;zig(k);save();render()}
 
 /* Lastne povedi in zgodbe logopeda */
@@ -471,7 +473,7 @@ async function predvajaj(w){try{const b=await DB.get(w);if(!b)throw 0;const a=ne
 async function izbrisi(w){try{await DB.del(w);REC.delete(w);S.recT[w]=Date.now();shrani()}catch(e){}render()}
 
 /* ---------- Pogledi ---------- */
-const TABS=[["logoped","🩺 Logoped"],["otrok","🧒 Otrok + starš"],["stars","👪 Starš"]];
+const TABS=[["logoped","🩺 Logoped"],["otrok","🧒 Vaje (vodi starš)"],["stars","👪 Starš"]];
 function tabs(){$("#tabs").innerHTML=TABS.map(([v,t])=>`<button role="tab" aria-selected="${S.vloga==v}" onclick="S.vloga='${v}';save();render()">${t}</button>`).join("")}
 function dayStrip(k){const t=teden(),d=danes();return `<div class="days">${t.map((x,i)=>`<div class="day ${k.dnevi.includes(x)?"on":""} ${k.urnik.dni[i]?"plan":""} ${x==d?"today":""}" title="${DN[i]} ${x}${k.urnik.dni[i]?" · na urniku":""}">${DN[i]}</div>`).join("")}</div><div class="legend"><span><i style="background:var(--ok)"></i>vadil/-a</span><span><i style="background:#fff6dc;box-shadow:inset 0 0 0 2px var(--pri2)"></i>na urniku</span></div>`}
 const planDni=k=>k.urnik.dni.filter(Boolean).length;
@@ -483,6 +485,7 @@ function logoped(){const k=kid(),s=k.sklop,ws=kartice(k).map(x=>[x.w]);return `<
 <label>Položaj v besedi</label>${s.sklopi.map(x=>`<div class="row" style="align-items:center;gap:8px;margin-bottom:6px"><b style="width:28px;font-size:18px">${x.glas}</b><select id="poz-${x.glas}" aria-label="Položaj za glas ${x.glas}" style="flex:1" onchange="setPoz('${x.glas}',this.value)">${Object.keys(W[x.glas]).map(v=>`<option value="${v}" ${x.poz==v?"selected":""}>${POS[v]} besede</option>`).join("")}</select></div>`).join("")}
 <label for="stop">Stopnja vaj</label><select id="stop" onchange="setStopnja(this.value)">${Object.entries(STOP_OPIS).map(([v,t])=>`<option value="${v}" ${s.stopnja==v?"selected":""}>${t}</option>`).join("")}</select>
 <label for="pon">Ponovitve na dan (1–5)</label><input id="pon" type="number" min="1" max="5" step="1" value="${s.pon}" onchange="setPon(this.value)">
+<label for="cas">Največ minut vaj na dan</label><input id="cas" type="number" min="3" max="30" step="1" value="${s.cas}" onchange="setCas(this.value)"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto" ${s.igre?"checked":""} onchange="setIgre(this.checked)">Dovoli igre na zaslonu (privzeto izklopljeno)</label>
 <label>Urnik vaj (starš ga lahko prilagodi)</label>${urnikHTML(k,"l")}
 <label for="op">Opomba za starše</label><small class="mut">Brez diagnoz in polnih imen.</small><textarea id="op" rows="3" onchange="kid().sklop.opomba=this.value;zig(kid());save()">${esc(s.opomba)}</textarea>
 <p class="mut" style="font-size:14px">Besede: ${s.sklopi.map(x=>`<b>${x.glas}</b>: ${W[x.glas][x.poz].map(w=>mark(w[0],x.glas,x.poz)).join(", ")}`).join(" · ")}<br>Stopnja: ${STOP_OPIS[s.stopnja]} · ${ws.length*s.pon} kartic na dan</p>
@@ -493,16 +496,17 @@ ${[...new Set(ws.map(x=>x[0]))].map(w=>`<div class="recrow"><b style="${w.length
 <h3>Dnevi vadbe</h3>${dayStrip(k)}
 <h3>Delež potrjeno pravilnih (po oceni staršev)</h3>${chart(k)}<h3>💬 Sporočila s starši</h3>${klepet(k,"logoped")}</div>${oblakHTML("logoped")}</div></div>`}
 
-function otrok(){const k=kid(),s=k.sklop,ws=words(),v=vaja(k),tot=ws.length*s.pon;
+function otrok(){const k=kid(),s=k.sklop,ws=words(),v=vaja(k),tot=ws.length*s.pon,potekel=!!(v.zac&&Date.now()-v.zac>s.cas*60000);
+if(potekel&&v.rep>0&&!k.dnevi.includes(danes())){k.dnevi.push(danes());k.dnevi=k.dnevi.slice(-90);save()}
 const izbira=`<select aria-label="Izberi otroka" style="width:auto;padding:6px 8px" onchange="S.aktiven=+this.value;save();render()">${S.kids.map(x=>`<option value="${x.id}" ${x.id==k.id?"selected":""}>${x.av} ${esc(x.ime)}</option>`).join("")}</select>`;
-if(v.rep>=tot)return `<div class="phone"><div class="card" style="padding:12px 16px">${izbira}</div><div class="card wcard"><div class="pic">🏆</div><h2>Današnje vaje so opravljene!</h2><p>Bravo, ${esc(k.ime)}! Jutri nas čakajo nove kartice.</p><button class="btn big" onclick="znova()">Vadi še enkrat</button></div>${igreHTML()}${rewards(k)}</div>`;
-const w=ws[v.i%ws.length];return `<div class="phone">${opomnik(k)}<div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between;align-items:center">${izbira}<span>⭐ ${k.zvezde} · 🔥 ${niz(k)}</span></div><p style="margin:8px 0 0"><b>Živjo, ${esc(k.ime)}!</b></p><div class="prog" style="margin-top:10px" role="progressbar" aria-label="Napredek" aria-valuenow="${v.rep}" aria-valuemin="0" aria-valuemax="${tot}"><i style="width:${v.rep/tot*100}%"></i></div><small>Kartica ${v.rep+1} od ${tot} · glas ${w.glas}, ${POSX[w.poz]}</small></div>
+if(v.rep>=tot||potekel)return `<div class="phone"><div class="card" style="padding:12px 16px">${izbira}</div><div class="card wcard"><div class="pic">🌙</div><h2>Konec za danes</h2><p>${v.rep>=tot?"Današnje vaje so opravljene. Bravo, "+esc(k.ime)+"!":"Današnji čas za vaje ("+s.cas+" min) je potekel. Dovolj je za danes."}</p><p style="font-size:20px"><b>Telefon lahko odložite.</b></p><p class="mut">Jutri vas čakajo nove kartice.</p></div>${rewards(k)}</div>`;
+const w=ws[v.i%ws.length];return `<div class="phone">${opomnik(k)}<div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between;align-items:center">${izbira}<small class="mut">največ ${s.cas} min</small></div><p style="margin:8px 0 0"><b>Telefon drži starš.</b> Otrok gleda vas in ponavlja.</p><div class="prog" style="margin-top:10px" role="progressbar" aria-label="Napredek" aria-valuenow="${v.rep}" aria-valuemin="0" aria-valuemax="${tot}"><i style="width:${v.rep/tot*100}%"></i></div><small>Kartica ${v.rep+1} od ${tot} · glas ${w.glas}, ${POSX[w.poz]}</small></div>
 <div class="card wcard">${karticaHTML(w)}
 ${REC.has(w.w)?`<button class="btn sec big" data-w="${esc(w.w)}" onclick="predvajaj(this.dataset.w)">🔊 Poslušaj${w.tip=="poved"?" poved":w.tip=="zgodba"?" zgodbo":" besedo"}</button><p class="mut" style="font-size:14px">Predvajajte posnetek, otrok ponovi.</p>`:`<p class="mut" style="font-size:15px">${NAVOD[w.tip||"beseda"]}</p>`}
 <div class="two"><button class="btn big ok" onclick="ans(1)">✅ Pravilno</button><button class="btn big again" onclick="ans(0)">💪 Še vadimo</button></div></div>
-${s.opomba?`<div class="card"><small>📝 Logoped: ${esc(s.opomba)}</small></div>`:""}${igreHTML()}${rewards(k)}</div>`}
+${s.opomba?`<div class="card"><small>📝 Logoped: ${esc(s.opomba)}</small></div>`:""}${s.igre?igreHTML():""}</div>`}
 function znova(){const k=kid();k.vaja={datum:danes(),i:0,rep:0,ok:0};save();render()}
-function rewards(k){return `<div class="card"><h3 style="margin-top:0">Moja zbirka nalepk</h3>${k.nalepke?`<p class="mut" style="margin-top:-6px;font-size:14px">Tapni nalepko in poglej njeno risanko 🎬</p>`:""}<div class="stk">${ST.map((x,i)=>i<k.nalepke?`<button onclick="risanka('${x}')" aria-label="Poglej risanko">${x}</button>`:`<span class="lock" aria-label="zaklenjeno">${x}</span>`).join("")}</div></div>`}
+function rewards(k){return `<div class="card"><h3 style="margin-top:0">🎁 Nagrada brez zaslona</h3><p style="margin-top:0">Za opravljene vaje izberite nekaj od tega:</p><ul style="margin:0;padding-left:20px;line-height:1.7"><li>prava nalepka na list za nalepke</li><li>»plosk« z roko in objem</li><li>otrok izbere pravljico za zvečer</li><li>otrok izbere skupno igro (kocke, lovljenje …)</li></ul><p class="mut" style="font-size:14px;margin-bottom:0">Opravljenih dni vaj: ${k.dnevi.length}</p></div>`}
 
 /* ---------- Risanke za nalepke (≈5 s) ----------
    igralec: [emoji ali besedilo, x %, y %, velikost px, gibanje, notranje gibanje, stalna preobrazba] */
@@ -526,22 +530,22 @@ el.innerHTML=`<div class="bar"></div>`+r.a.map(([t,x,y,s,m,n,f])=>`<span class="
 el.setAttribute("aria-label",r.t);el.classList.add("on");melodija();clearTimeout(risT);risT=setTimeout(zapriRis,5500)}
 function zapriRis(){clearTimeout(risT);const el=$("#ris");el.classList.remove("on");el.innerHTML=""}
 
-function ans(ok){const k=kid(),s=k.sklop,v=vaja(k),ws=words(),tot=ws.length*s.pon,w=ws[v.i%ws.length],kl=w.glas+"-"+w.poz;v.rep++;v.i++;if(ok){v.ok++;k.zvezde++}
+function ans(ok){const k=kid(),s=k.sklop,v=vaja(k),ws=words(),tot=ws.length*s.pon,w=ws[v.i%ws.length],kl=w.glas+"-"+w.poz;if(!v.zac)v.zac=Date.now();v.rep++;v.i++;if(ok){v.ok++;k.zvezde++}
 const st=k.stat[kl]||(k.stat[kl]=[0,0]);st[1]++;if(ok)st[0]++;
 if(v.rep>=tot){const d=danes();if(!k.dnevi.includes(d)){k.dnevi.push(d);k.dnevi=k.dnevi.slice(-90)}
   let nova=null;if(k.nagradaDan!==d&&k.nalepke<ST.length){k.nalepke++;nova=ST[k.nalepke-1]}k.nagradaDan=d;
   save();render();cele(k,v,nova)}else{save();render()}}
 
 let prejFokus=null;
-function cele(k,v,nova){const c=$("#cele");const nal=nova?`<p>Nova nalepka: <span style="font-size:40px">${nova}</span></p>`:k.nalepke>=ST.length?`<p>Zbral/-a si že vse nalepke! 🏆</p>`:`<p>Današnjo nalepko že imaš – jutri te čaka nova.</p>`;
-c.innerHTML=`<div class="card"><div style="font-size:80px" aria-hidden="true">🎉</div><h2 id="celeT">Super, ${esc(k.ime)}!</h2><p style="font-size:20px">Zbral/-a si <b>${v.ok} ⭐</b></p>${nal}<p>🔥 Niz: ${niz(k)} ${niz(k)==1?"dan":"dni"}</p>${nova?`<button class="btn big ok" style="margin-bottom:10px" onclick="zapriCele();risanka('${nova}')">🎬 Poglej risanko</button>`:""}<button class="btn big" id="celeOk" onclick="zapriCele()">Naprej</button></div>`;
+function cele(k,v,nova){const c=$("#cele");const nal=`<p>Zdaj je čas za nagrado brez zaslona, npr. pravo nalepko na list.</p><p><b>Telefon lahko odložite.</b></p>`;
+c.innerHTML=`<div class="card"><div style="font-size:80px" aria-hidden="true">🎉</div><h2 id="celeT">Bravo, ${esc(k.ime)}!</h2><p style="font-size:20px">Današnje vaje so opravljene.</p>${nal}<button class="btn big" id="celeOk" onclick="zapriCele()">Naprej</button></div>`;
 prejFokus=document.activeElement;c.classList.add("on");$("#celeOk").focus();
-if(!matchMedia("(prefers-reduced-motion: reduce)").matches)for(let i=0;i<30;i++){const e=document.createElement("div");e.className="conf";e.textContent=["🎉","⭐","🎈","✨","🌈"][i%5];e.style.left=Math.random()*100+"vw";e.style.animationDelay=Math.random()*.8+"s";document.body.append(e);setTimeout(()=>e.remove(),3500)}}
+if(false)for(let i=0;i<30;i++){const e=document.createElement("div");e.className="conf";e.textContent=["🎉","⭐","🎈","✨","🌈"][i%5];e.style.left=Math.random()*100+"vw";e.style.animationDelay=Math.random()*.8+"s";document.body.append(e);setTimeout(()=>e.remove(),3500)}}
 function zapriCele(){$("#cele").classList.remove("on");const b=document.querySelector("#app button.big")||document.querySelector("#app button");(b&&document.contains(b)?b:prejFokus)?.focus()}
 document.addEventListener("keydown",e=>{if(e.key=="Escape"&&$("#ris").classList.contains("on")){zapriRis();return}if(e.key=="Escape"&&$("#igra").classList.contains("on")){zapriIgro();return}if(e.key=="Escape"&&$("#cele").classList.contains("on"))zapriCele();if(e.key=="Tab"&&$("#cele").classList.contains("on")){e.preventDefault();const b=[...$("#cele").querySelectorAll("button")],i=b.indexOf(document.activeElement);b[(i+(e.shiftKey?b.length-1:1))%b.length].focus()}});
 
 function stars(){const k=kid(),s=k.sklop,dn=dniTeden(k),st=s.sklopi.reduce((a,x)=>{const t=k.stat[x.glas+"-"+(s.stopnja=="poved"?"p":s.stopnja=="zgodba"?"g":x.poz)]||[0,0];return[a[0]+t[0],a[1]+t[1]]},[0,0]),p=st[1]?Math.round(st[0]/st[1]*100):0;return `<div class="phone" style="max-width:600px"><div class="card"><label for="ko" style="margin-top:0">Otrok</label><select id="ko" onchange="S.aktiven=+this.value;save();render()">${S.kids.map(x=>`<option value="${x.id}" ${x.id==k.id?"selected":""}>${esc(x.ime)}</option>`).join("")}</select></div>
-${opomnik(k)}<div class="card"><h2 style="margin-top:0">Tedenski povzetek – ${esc(k.ime)}</h2><div class="row"><div class="stat"><small>Dni vadbe (urnik)</small><b>${dn} / ${planDni(k)}</b></div><div class="stat"><small>Pravilno (${s.sklopi.map(x=>x.glas).join(", ")})</small><b>${st[1]?p+" %":"–"}</b></div><div class="stat"><small>Nalepke</small><b>${k.nalepke} / ${ST.length}</b></div></div><p>${dn>=planDni(k)?"Odlično! Ta teden ste opravili ves urnik. 🌟":"Ta teden je opravljenih "+dn+" od "+planDni(k)+" dni po urniku. Tudi 5 minut je dovolj."}</p>${dayStrip(k)}</div>
+${opomnik(k)}<div class="card"><h2 style="margin-top:0">Tedenski povzetek – ${esc(k.ime)}</h2><div class="row"><div class="stat"><small>Dni vadbe (urnik)</small><b>${dn} / ${planDni(k)}</b></div><div class="stat"><small>Pravilno (${s.sklopi.map(x=>x.glas).join(", ")})</small><b>${st[1]?p+" %":"–"}</b></div><div class="stat"><small>Največ na dan</small><b>${s.cas} min</b></div></div><p>${dn>=planDni(k)?"Odlično! Ta teden ste opravili ves urnik. 🌟":"Ta teden je opravljenih "+dn+" od "+planDni(k)+" dni po urniku. Tudi 5 minut je dovolj."}</p>${dayStrip(k)}</div>
 <div class="card"><h3 style="margin-top:0">📅 Urnik in opomnik</h3><p class="mut" style="font-size:14px;margin-top:0">Urnik je predlagal logoped. Prilagodite ga lahko, kakor vam ustreza.</p>${urnikHTML(k,"s")}
 <p style="margin:14px 0 6px"><b>Opomnik na telefonu</b></p><p class="mut" style="font-size:14px;margin:0 0 10px">Vaje dodajte v koledar, ki vas bo ob uri vaj opomnil na vsak dan z urnika. Če urnik spremenite, staro ponovitev v koledarju izbrišite in jo dodajte znova.</p>
 <div class="row" style="gap:8px"><a class="btn" style="text-decoration:none" href="${googleKoledar(k)}" target="_blank" rel="noopener">📅 Dodaj v Google Koledar</a><button class="btn sec" onclick="icsDatoteka()">⬇ Datoteka za drug koledar</button></div></div>
